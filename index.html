@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 18px;
+      max-width: 500px;
+      margin: auto;
+      text-align: center;
+      background: #f5f7fa;
+    }
+    h2 { color: #174a75; }
+    select, button {
+      width: 100%;
+      padding: 14px;
+      margin: 10px 0;
+      font-size: 17px;
+      border-radius: 8px;
+    }
+    select { border: 1px solid #aaa; }
+    button {
+      border: none;
+      color: white;
+      background: #1769aa;
+      font-weight: bold;
+    }
+    button:disabled { background: #999; }
+    #reader {
+      width: 100%;
+      margin: 15px auto;
+      background: white;
+    }
+    #status {
+      padding: 12px;
+      margin-top: 12px;
+      background: white;
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>QUÉT QR – PTT PHÚ LÂM</h2>
+
+<p>1. Chọn thiết bị cần xác nhận</p>
+
+<select id="device">
+  <option value="">Đang tải danh sách...</option>
+</select>
+
+<button id="start" onclick="startScan()">
+  MỞ CAMERA – QUÉT QR
+</button>
+
+<div id="reader"></div>
+
+<div id="status">Đang chờ quét QR...</div>
+
+<button onclick="location.reload()">
+  LÀM MỚI
+</button>
+
+<script>
+let scanner = null;
+let scanning = false;
+
+const statusBox = document.getElementById("status");
+const startButton = document.getElementById("start");
+
+// Tải danh sách thiết bị
+google.script.run
+  .withSuccessHandler(function(rows) {
+    const select = document.getElementById("device");
+    select.innerHTML = '<option value="">-- Chọn thiết bị --</option>';
+
+    rows.forEach(function(item) {
+      const option = document.createElement("option");
+      option.value = item.row;
+      option.textContent =
+        item.equipment + " - " + item.operation;
+      select.appendChild(option);
+    });
+  })
+  .withFailureHandler(showError)
+  .getRows();
+
+// Mở camera
+async function startScan() {
+  const row = document.getElementById("device").value;
+
+  if (!row) {
+    alert("Anh hãy chọn thiết bị trước!");
+    return;
+  }
+
+  if (scanning) return;
+
+  try {
+    scanner = new Html5Qrcode("reader");
+
+    startButton.disabled = true;
+    statusBox.textContent = "Đang mở camera...";
+
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: { width: 250, height: 250 }
+      },
+      onScanSuccess,
+      function() {}
+    );
+
+    scanning = true;
+    statusBox.textContent = "Đưa mã QR vào khung camera.";
+
+  } catch (error) {
+    startButton.disabled = false;
+    showError(error);
+  }
+}
+
+// Khi đọc được QR
+async function onScanSuccess(decodedText) {
+  if (!scanning) return;
+
+  scanning = false;
+  startButton.disabled = true;
+
+  statusBox.textContent =
+    "Đã đọc QR: " + decodedText + ". Đang lưu...";
+
+  try {
+    await scanner.stop();
+
+    const row = document.getElementById("device").value;
+
+    google.script.run
+      .withSuccessHandler(function(message) {
+        statusBox.textContent = message;
+        startButton.disabled = false;
+        alert("Đã lưu xác nhận QR thành công!");
+      })
+      .withFailureHandler(function(error) {
+        statusBox.textContent = "Lỗi lưu: " + error.message;
+        startButton.disabled = false;
+      })
+      .saveScan(row, decodedText);
+
+  } catch (error) {
+    statusBox.textContent = "Lỗi camera: " + error;
+    startButton.disabled = false;
+  }
+}
+
+function showError(error) {
+  const message = error && error.message
+    ? error.message
+    : String(error || "Không xác định");
+
+  statusBox.textContent = "Lỗi: " + message;
+  startButton.disabled = false;
+}
+</script>
+
+</body>
+</html>
+
