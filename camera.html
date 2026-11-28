@@ -1,0 +1,100 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THỬ CAMERA QUÉT QR – PHÚ LÂM</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  max-width: 600px;
+  margin: 20px auto;
+  padding: 15px;
+  text-align: center;
+  background: #f4f6f8;
+}
+h2 { color: #174a7e; }
+button {
+  width: 100%;
+  padding: 15px;
+  margin: 8px 0;
+  font-size: 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #1769aa;
+  color: white;
+}
+#reader {
+  width: 100%;
+  margin-top: 15px;
+}
+#result {
+  padding: 15px;
+  background: white;
+  border-radius: 8px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+</style>
+</head>
+<body>
+
+<h2>THỬ CAMERA QUÉT QR</h2>
+
+<button onclick="startCamera()">MỞ CAMERA</button>
+<button onclick="stopCamera()">DỪNG CAMERA</button>
+
+<div id="reader"></div>
+<h3>Kết quả:</h3>
+<div id="result">Chưa quét mã QR</div>
+
+<script>
+let scanner = null;
+
+async function startCamera() {
+  try {
+    if (!window.isSecureContext ||
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia) {
+      throw new Error("Trang chưa chạy trong môi trường HTTPS hợp lệ.");
+    }
+
+    if (!scanner) {
+      scanner = new Html5Qrcode("reader");
+    }
+
+    const cameras = await Html5Qrcode.getCameras();
+
+    if (!cameras.length) {
+      throw new Error("Không tìm thấy camera.");
+    }
+
+    const rear = cameras.find(c =>
+      /back|rear|environment|sau/i.test(c.label)
+    );
+
+    await scanner.start(
+      rear ? rear.id : { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      text => {
+        document.getElementById("result").textContent =
+          "ĐÃ ĐỌC ĐƯỢC QR: " + text;
+      }
+    );
+
+  } catch (e) {
+    document.getElementById("result").textContent =
+      "LỖI: " + e.message;
+  }
+}
+
+async function stopCamera() {
+  if (scanner && scanner.isScanning) {
+    await scanner.stop();
+  }
+}
+</script>
+</body>
+</html>
