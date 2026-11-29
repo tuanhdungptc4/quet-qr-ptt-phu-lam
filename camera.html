@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>THỬ CAMERA QUÉT QR – PHÚ LÂM</title>
+<title>QUÉT QR – PHÚ LÂM</title>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
 body {
@@ -26,32 +25,116 @@ button {
   background: #1769aa;
   color: white;
 }
-#reader {
+button.phu { background: #6c7a89; font-size: 16px; padding: 10px; }
+select {
   width: 100%;
-  margin-top: 15px;
+  padding: 12px;
+  font-size: 18px;
+  border-radius: 8px;
+  border: 1px solid #aab;
+  background: white;
 }
-#result {
+#reader { width: 100%; margin-top: 15px; }
+.khung {
   padding: 15px;
   background: white;
   border-radius: 8px;
   font-size: 18px;
   overflow-wrap: anywhere;
+  margin-top: 10px;
 }
+#trangThai { font-size: 22px; font-weight: bold; }
+.dat   { background: #d4edda !important; color: #155724; }
+.sai   { background: #f8d7da !important; color: #721c24; }
+.cho   { background: #fff3cd !important; color: #856404; }
+label { display: block; text-align: left; font-weight: bold; margin: 12px 0 6px; }
 </style>
 </head>
 <body>
 
-<h2>THỬ CAMERA QUÉT QR</h2>
+<h2>QUÉT QR HIỆN TRƯỜNG</h2>
+
+<label for="chonDong">Chọn dòng cần quét:</label>
+<select id="chonDong"><option>Đang tải danh sách...</option></select>
+<button class="phu" onclick="taiDanhSach()">TẢI LẠI DANH SÁCH</button>
 
 <button onclick="startCamera()">MỞ CAMERA</button>
 <button onclick="stopCamera()">DỪNG CAMERA</button>
 
 <div id="reader"></div>
+
 <h3>Kết quả:</h3>
-<div id="result">Chưa quét mã QR</div>
+<div id="result" class="khung">Chưa quét mã QR</div>
+<div id="trangThai" class="khung">&nbsp;</div>
 
 <script>
+// ====== CẤU HÌNH ======
+const API = 'DAN_URL_EXEC_VAO_DAY';   // URL Web App (đuôi /exec)
+const KEY = 'ptt7443';                // phải trùng KEY trong Apps Script
+// ======================
+
 let scanner = null;
+let dangGui = false;
+
+function hienTrangThai(text, loai) {
+  const tt = document.getElementById('trangThai');
+  tt.textContent = text;
+  tt.className = 'khung' + (loai ? ' ' + loai : '');
+}
+
+async function taiDanhSach(chonRow) {
+  const sel = document.getElementById('chonDong');
+  const dangChon = chonRow || sel.value;
+  try {
+    const d = await (await fetch(API + '?key=' + encodeURIComponent(KEY))).json();
+    if (!d.ok) throw new Error(d.msg);
+    sel.innerHTML = '';
+    d.rows.forEach(x => {
+      const o = document.createElement('option');
+      o.value = x.row;
+      o.textContent = `Dòng ${x.row} – ${x.viTri}` + (x.ketQua ? `  (${x.ketQua})` : '');
+      sel.appendChild(o);
+    });
+    if (dangChon && [...sel.options].some(o => o.value == dangChon)) sel.value = dangChon;
+  } catch (e) {
+    hienTrangThai('Không tải được danh sách: ' + e.message, 'sai');
+  }
+}
+
+async function guiLenSheet(text) {
+  if (dangGui) return;                 // chống quét trùng liên tục
+  dangGui = true;
+  if (scanner && scanner.isScanning) { try { scanner.pause(true); } catch (e) {} }
+
+  const sel = document.getElementById('chonDong');
+  const row = sel.value;
+  const nextOpt = sel.options[sel.selectedIndex + 1];
+  hienTrangThai(`Đang gửi vào dòng ${row}...`, 'cho');
+
+  try {
+    const r = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ key: KEY, row: row, value: text })
+    });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.msg);
+
+    const dat = d.ketQua === 'Đạt';
+    hienTrangThai(`Dòng ${d.row}: ${d.ketQua || '(chưa có kết quả)'}`, dat ? 'dat' : 'sai');
+    if (navigator.vibrate) navigator.vibrate(dat ? 100 : [100, 80, 100]);
+
+    // Cập nhật danh sách và chuyển sang dòng tiếp theo
+    await taiDanhSach(nextOpt ? nextOpt.value : row);
+  } catch (e) {
+    hienTrangThai('Lỗi gửi dữ liệu: ' + e.message, 'sai');
+  }
+
+  setTimeout(() => {
+    dangGui = false;
+    if (scanner) { try { scanner.resume(); } catch (e) {} }
+  }, 2000);
+}
 
 async function startCamera() {
   try {
@@ -60,41 +143,33 @@ async function startCamera() {
         !navigator.mediaDevices.getUserMedia) {
       throw new Error("Trang chưa chạy trong môi trường HTTPS hợp lệ.");
     }
-
-    if (!scanner) {
-      scanner = new Html5Qrcode("reader");
-    }
+    if (!scanner) scanner = new Html5Qrcode("reader");
+    if (scanner.isScanning) return;
 
     const cameras = await Html5Qrcode.getCameras();
+    if (!cameras.length) throw new Error("Không tìm thấy camera.");
 
-    if (!cameras.length) {
-      throw new Error("Không tìm thấy camera.");
-    }
-
-    const rear = cameras.find(c =>
-      /back|rear|environment|sau/i.test(c.label)
-    );
+    const rear = cameras.find(c => /back|rear|environment|sau/i.test(c.label));
 
     await scanner.start(
       rear ? rear.id : { facingMode: "environment" },
       { fps: 10, qrbox: { width: 250, height: 250 } },
       text => {
-        document.getElementById("result").textContent =
-          "ĐÃ ĐỌC ĐƯỢC QR: " + text;
+        if (dangGui) return;
+        document.getElementById("result").textContent = "ĐÃ ĐỌC ĐƯỢC QR: " + text;
+        guiLenSheet(text);
       }
     );
-
   } catch (e) {
-    document.getElementById("result").textContent =
-      "LỖI: " + e.message;
+    document.getElementById("result").textContent = "LỖI: " + e.message;
   }
 }
 
 async function stopCamera() {
-  if (scanner && scanner.isScanning) {
-    await scanner.stop();
-  }
+  if (scanner && scanner.isScanning) await scanner.stop();
 }
+
+taiDanhSach();
 </script>
 </body>
 </html>
