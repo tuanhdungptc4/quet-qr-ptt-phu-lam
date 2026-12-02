@@ -74,22 +74,45 @@ let scanning = false;
 const statusBox = document.getElementById("status");
 const startButton = document.getElementById("start");
 
-// Tải danh sách thiết bị
-google.script.run
-  .withSuccessHandler(function(rows) {
-    const select = document.getElementById("device");
-    select.innerHTML = '<option value="">-- Chọn thiết bị --</option>';
 
-    rows.forEach(function(item) {
-      const option = document.createElement("option");
-      option.value = item.row;
-      option.textContent =
-        item.equipment + " - " + item.operation;
-      select.appendChild(option);
-    });
-  })
-  .withFailureHandler(showError)
-  .getRows();
+// Tải danh sách thiết bị từ Google Apps Script
+const API = 'https://script.google.com/macros/s/AKfycbxNcy6rEuvRrW7zPhD_o2TZhFbdGI2M4t0RXMGSnA88ujEBpQcmOQVDW5XmXLALqW8g/exec';
+const KEY = 'ptt7443';
+
+async function taiDanhSach() {
+    const select = document.getElementById("device");
+
+    try {
+        const response = await fetch(
+            API + '?key=' + encodeURIComponent(KEY)
+        );
+
+        const data = await response.json();
+
+        if (!data.ok) {
+            throw new Error(data.msg || "Không tải được danh sách");
+        }
+
+        select.innerHTML =
+            '<option value="">-- Chọn thiết bị --</option>';
+
+        data.rows.forEach(function(item) {
+            const option = document.createElement("option");
+
+            option.value = item.row;
+            option.textContent =
+                item.equipment + " - " + item.operation;
+
+            select.appendChild(option);
+        });
+
+    } catch (error) {
+        showError(error);
+    }
+}
+
+taiDanhSach();
+
 
 // Mở camera
 async function startScan() {
